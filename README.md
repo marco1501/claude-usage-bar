@@ -5,19 +5,20 @@ Eine Statuszeile für Claude Code, direkt über dem Eingabefeld. Sie zeigt dir a
 ```
 ──────────────────────────────────────────────────────────────────────────────────────────────── [-]
 
-▸ Modell: Sonnet 5.5 • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)   ⚙   made by forester.craft
+▸ Session: Sonnet 5.5 • Speichern • Leeren • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)   ⚙   made by forester.craft
 ```
 
 Über der Zeile steht eine dezente Trennlinie wie beim Eingabefeld, darunter eine Leerzeile als Schutzraum nach oben. Öffnet sich eine Liste (Modell oder ⚙), steht zwischen ihr und der Zeile ebenfalls eine Leerzeile. Das `[-]` zum Ausblenden zeichnet Claude Code selbst, es sitzt am rechten Ende der Linie. Die Signatur (oder, wenn sie aus ist, das ⚙) schließt bündig mit dem `[-]` ab.
 
-- **Modell**: das aktuell genutzte Modell
+- **Session**: das aktuell genutzte Modell
+- **Speichern** und **Leeren**: zwei Schaltflächen neben dem Modell (siehe Bedienung)
 - **Kontext**: wie voll das Kontextfenster der Session ist
 - **5-Stunden-Limit**: Auslastung des 5-Stunden-Limits, mit Uhrzeit des Resets
 - **Wochenlimit**: Auslastung des Wochenlimits, mit Tag und Uhrzeit des Resets
 
-Die Prozentzahlen sind pastellgrün (unter 70 %), -gelb (ab 70 %) und -rot (ab 90 %). Das Modell trägt die Farbe des 5-Stunden-Limits. Erreicht ein Limit die Warnschwelle (Standard 80 %), kommt einmalig eine kurze Meldung (pro Limit-Fenster, nicht bei jeder Antwort).
+Die Prozentzahlen sind in gedämpften Farben gehalten: grün (unter 70 %), gelb (ab 70 %) und rot (ab 90 %). Das Modell trägt die Farbe des 5-Stunden-Limits. Erreicht ein Limit die Warnschwelle (Standard 80 %), kommt einmalig eine kurze Meldung (pro Limit-Fenster, nicht bei jeder Antwort).
 
-Ist das Fenster schmal, wird die Zeile stufenweise kürzer (erst ohne Signatur, dann mit `5h` und `Woche`, zuletzt ohne Reset-Zeiten), statt umzubrechen.
+Ist das Fenster schmal, wird die Zeile stufenweise kürzer (erst ohne Signatur, dann mit `5h` und `Woche`, zuletzt ohne Reset-Zeiten; minimiert bleiben nur Modell, 5h und Woche), statt umzubrechen.
 
 ## Installation
 
@@ -28,6 +29,13 @@ Im Terminal in Claude Code:
 ```
 
 Claude Code fragt dann `Add marketplace?`. Antworte mit `y` und wähle danach den Bereich (Scope) „user" mit Enter. Danach ist das Plugin aktiv, in neuen Sessions automatisch.
+
+**Update von einer älteren Version:** Das Repo hieß früher `claude-usage-status`. Zeigt dein Marketplace `forestercraft` noch dorthin oder findest du `usage-bar` nicht, entferne ihn und füge ihn neu hinzu:
+
+```
+/plugin marketplace remove forestercraft
+/plugin install usage-bar --marketplace marco1501/claude-usage-bar
+```
 
 Aus einer normalen Shell geht es auch:
 
@@ -45,6 +53,9 @@ Alles geht per Mausklick, deine Auswahl wird gemerkt (auch nach einem Neustart):
 |---|---|
 | **▸** ganz vorn | Zeile minimieren auf `▸ Sonnet 5.5 • 5h: 9 % • Woche: 27 %` und wieder ausklappen (grün = ausgeklappt, grau = minimiert) |
 | **5h- oder Wochen-Prozentzahl** | öffnet direkt die `/usage`-Seite mit allen Limits |
+| **Kontext-Prozentzahl** | öffnet `/context` |
+| **Speichern** | schickt Claude den Auftrag, `STATUS.md` und weitere Pflegedateien aus deiner `CLAUDE.md` zu aktualisieren (ohne Rückfragen). Er läuft, sobald die Session frei ist. Der Wortlaut steht als `speicherPrompt` oben in `hooks/register.tsx` und lässt sich dort an dein Projekt anpassen. |
+| **Leeren** | führt `/clear` aus |
 | **das Modell** | Liste nach oben: Fable 5.2 (kostenintensiv), Opus 5.5, Sonnet 5.5, Haiku 5.5. Ein Klick wechselt das Modell, ein Klick auf das aktuelle schließt die Liste nur. |
 | **⚙** | Einstellungen nach oben: **Sprache** (`auto`, `de`, `en`), **Signatur** (an/aus), **Kontext** (an/aus), **Reset** (Uhrzeit oder Countdown), **Warnung** (aus, 80, 90 oder 95 %) und **Farben** (an = Pastell, aus = alles grau) |
 | **forester.craft** | öffnet forestercraft.com |
@@ -58,8 +69,8 @@ Der Befehl `/limits` minimiert die Zeile oder klappt sie wieder aus, wie der Kli
 Die Zeile gibt es auf Deutsch und Englisch:
 
 ```
-Modell: Sonnet 5.5 • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)
-Model: Sonnet 5.5 • Context: 9 % • 5-hour limit: 9 % (until 19:10) • Weekly limit: 27 % (until Thu 22:00)
+Session: Sonnet 5.5 • Speichern • Leeren • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)
+Session: Sonnet 5.5 • Save • Clear • Context: 9 % • 5-hour limit: 9 % (until 19:10) • Weekly limit: 27 % (until Thu 22:00)
 ```
 
 Bei `auto` übernimmt das Plugin die Sprache aus deiner Claude-Code-Einstellung `language` (steht dort „german" oder „deutsch", ist es Deutsch, sonst Englisch). Fehlt die Einstellung, nimmt es die Systemsprache. Umstellen kannst du es über das ⚙.
