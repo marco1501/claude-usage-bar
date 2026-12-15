@@ -12,9 +12,9 @@ import type { EngineInterface, Register } from 'claude-code'
 //   /limits      minimiert oder klappt aus, wie der Klick auf ▸
 // Bei schmalem Fenster wird die Zeile stufenweise kürzer, statt umzubrechen.
 
-const FARBE_OK = '#8fd19e'
-const FARBE_WARN = '#ebd08a'
-const FARBE_KRITISCH = '#eb9a9a'
+const FARBE_OK = '#7fa88a'
+const FARBE_WARN = '#b8a878'
+const FARBE_KRITISCH = '#b88a8a'
 const FARBE_SIGNATUR = '#555555'
 // Theme-Farbe 'inactive': dasselbe Grau wie Hinweise ("shift+tab to cycle")
 const FARBE_TEXT = 'inactive'
@@ -51,7 +51,11 @@ type ResetArt = 'time' | 'countdown'
 // Alle sichtbaren Texte an einer Stelle
 const TEXTE = {
   de: {
-    modell: 'Modell: ',
+    modell: 'Session: ',
+    speichern: 'Speichern',
+    leeren: 'Leeren',
+    speicherPrompt:
+      'Aktualisiere jetzt STATUS.md (Stand, nächste Schritte) im passenden Projektordner und alle weiteren Dateien, die laut CLAUDE.md am Sessionende zu pflegen sind (z. B. Tagesdatei, Entscheidungs-Log). Kurz, ohne Rückfragen, nichts anderes ändern.',
     kontext: 'Kontext: ',
     fuenfLang: '5-Stunden-Limit',
     fuenfKurz: '5h',
@@ -80,7 +84,11 @@ const TEXTE = {
     resetWerte: { time: 'Uhrzeit', countdown: 'Countdown' },
   },
   en: {
-    modell: 'Model: ',
+    modell: 'Session: ',
+    speichern: 'Save',
+    leeren: 'Clear',
+    speicherPrompt:
+      'Update STATUS.md (state, next steps) in the matching project folder now, plus any other files CLAUDE.md says to maintain at session end (e.g. daily note, decision log). Keep it short, no questions, change nothing else.',
     kontext: 'Context: ',
     fuenfLang: '5-hour limit',
     fuenfKurz: '5h',
@@ -113,15 +121,15 @@ const TEXTE = {
 type Texte = (typeof TEXTE)[Sprache]
 
 // Zustand der Sitzung; gemerkt wird er zusätzlich im Store (siehe session.start)
-const isMinimized = atom({ plugin: 'usage-status', key: 'isMinimized' } as const, false)
-const lang = atom({ plugin: 'usage-status', key: 'lang' } as const, 'auto')
-const showSignature = atom({ plugin: 'usage-status', key: 'showSignature' } as const, true)
-const showContext = atom({ plugin: 'usage-status', key: 'showContext' } as const, true)
-const resetMode = atom({ plugin: 'usage-status', key: 'resetMode' } as const, 'time')
-const warnAt = atom({ plugin: 'usage-status', key: 'warnAt' } as const, 80)
-const useColors = atom({ plugin: 'usage-status', key: 'useColors' } as const, true)
-const isModelOpen = atom({ plugin: 'usage-status', key: 'isModelOpen' } as const, false)
-const isSettingsOpen = atom({ plugin: 'usage-status', key: 'isSettingsOpen' } as const, false)
+const isMinimized = atom({ plugin: 'usage-bar', key: 'isMinimized' } as const, false)
+const lang = atom({ plugin: 'usage-bar', key: 'lang' } as const, 'auto')
+const showSignature = atom({ plugin: 'usage-bar', key: 'showSignature' } as const, true)
+const showContext = atom({ plugin: 'usage-bar', key: 'showContext' } as const, true)
+const resetMode = atom({ plugin: 'usage-bar', key: 'resetMode' } as const, 'time')
+const warnAt = atom({ plugin: 'usage-bar', key: 'warnAt' } as const, 80)
+const useColors = atom({ plugin: 'usage-bar', key: 'useColors' } as const, true)
+const isModelOpen = atom({ plugin: 'usage-bar', key: 'isModelOpen' } as const, false)
+const isSettingsOpen = atom({ plugin: 'usage-bar', key: 'isSettingsOpen' } as const, false)
 
 const ampel = (prozent: number) =>
   prozent >= 90 ? FARBE_KRITISCH : prozent >= 70 ? FARBE_WARN : FARBE_OK
@@ -160,7 +168,7 @@ const restzeit = (iso: string | undefined) => {
   return `${rest}m`
 }
 
-type Stueck = { text: string; color?: string; modell?: true; limit?: true }
+type Stueck = { text: string; color?: string; modell?: true; limit?: true; kontext?: true; aktion?: 'save' | 'clear' }
 type Stufe = { lang: boolean; reset: boolean; uhr: boolean; signatur: boolean; kontext: boolean }
 
 // Von ausführlich bis knapp; die erste Stufe, die in die Breite passt, gewinnt.
@@ -253,13 +261,22 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
       abschnitte.push([
         { text: stufe.kontext ? t.modell : '' },
         { text: modellName(modellId), color: modellFarbe, modell: true },
+        // Reihenfolge: Modell, Speichern, Leeren, danach die Limits
+        ...(stufe === MINI_STUFE
+          ? []
+          : [
+              { text: TRENNER, color: FARBE_SIGNATUR },
+              { text: t.speichern, color: modellFarbe, aktion: 'save' as const },
+              { text: TRENNER, color: FARBE_SIGNATUR },
+              { text: t.leeren, color: modellFarbe, aktion: 'clear' as const },
+            ]),
       ])
     }
 
     if (stufe.kontext && a.zeigeKontext && typeof kontext === 'number') {
       abschnitte.push([
         { text: t.kontext },
-        { text: `${Math.round(kontext)} %`, color: farbe(kontext) },
+        { text: `${Math.round(kontext)} %`, color: farbe(kontext), kontext: true },
       ])
     }
 
@@ -453,16 +470,16 @@ export const register: Register = on => {
       </Box>
     )
 
-    // Klick auf eine Limit-Prozentzahl öffnet die /usage-Seite
+    // Klick auf eine Limit-Prozentzahl öffnet /usage, auf die Kontext-Zahl /context
     const stueckAnzeigen = (s: Stueck, key: string) =>
-      s.limit ? (
+      s.limit || s.kontext ? (
         <Box key={key} flexShrink={0}>
           <Button
             key={`${key}-usage`}
             label={s.text}
             plain
             onPress={() => {
-              void $.command.run({ command: 'usage' }).catch(() => {})
+              void $.command.run({ command: s.kontext ? 'context' : 'usage' }).catch(() => {})
             }}
           >
             <Text color={s.color}>{s.text}</Text>
@@ -665,6 +682,30 @@ export const register: Register = on => {
                     onPress={async () => {
                       await update($, isModelOpen, () => !istModellOffen)
                       await update($, isSettingsOpen, () => false)
+                    }}
+                  >
+                    <Text color={s.color}>{s.text}</Text>
+                  </Button>
+                </Box>
+              )
+            }
+
+            if (s.aktion) {
+              return (
+                <Box key={`s${i}`} flexShrink={0}>
+                  <Button
+                    key={`aktion-${s.aktion}`}
+                    label={s.text}
+                    plain
+                    onPress={async () => {
+                      await update($, isModelOpen, () => false)
+                      await update($, isSettingsOpen, () => false)
+                      // Nicht abwarten: läuft erst, wenn die Session frei ist.
+                      if (s.aktion === 'save') {
+                        void $.prompt.submit({ text: t.speicherPrompt }).catch(() => {})
+                      } else {
+                        void $.command.run({ command: 'clear' }).catch(() => {})
+                      }
                     }}
                   >
                     <Text color={s.color}>{s.text}</Text>

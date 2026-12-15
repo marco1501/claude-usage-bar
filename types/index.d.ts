@@ -1,6 +1,6 @@
 declare module 'claude-code' {
   interface PluginState {
-    'usage-status': {
+    'usage-bar': {
       isMinimized: boolean
       lang: 'auto' | 'de' | 'en'
       showSignature: boolean

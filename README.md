@@ -1,4 +1,4 @@
-# usage-status
+# Claude Usage Bar
 
 Eine Statuszeile für Claude Code, direkt über dem Eingabefeld. Sie zeigt dir auf einen Blick, wie viel du schon verbraucht hast, und du kannst per Klick das Modell wechseln:
 
@@ -24,7 +24,7 @@ Ist das Fenster schmal, wird die Zeile stufenweise kürzer (erst ohne Signatur, 
 Im Terminal in Claude Code:
 
 ```
-/plugin install usage-status --marketplace marco1501/claude-usage-status
+/plugin install usage-bar --marketplace marco1501/claude-usage-bar
 ```
 
 Claude Code fragt dann `Add marketplace?`. Antworte mit `y` und wähle danach den Bereich (Scope) „user" mit Enter. Danach ist das Plugin aktiv, in neuen Sessions automatisch.
@@ -32,10 +32,10 @@ Claude Code fragt dann `Add marketplace?`. Antworte mit `y` und wähle danach de
 Aus einer normalen Shell geht es auch:
 
 ```
-claude plugin install usage-status --marketplace marco1501/claude-usage-status
+claude plugin install usage-bar --marketplace marco1501/claude-usage-bar
 ```
 
-In der Desktop-App: Klick auf das **+** neben dem Eingabefeld, dann **Plugins**, **Add marketplace** mit `marco1501/claude-usage-status`, dann **Add plugin**.
+In der Desktop-App: Klick auf das **+** neben dem Eingabefeld, dann **Plugins**, **Add marketplace** mit `marco1501/claude-usage-bar`, dann **Add plugin**.
 
 ## Bedienung
 
