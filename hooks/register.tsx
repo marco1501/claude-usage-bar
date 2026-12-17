@@ -7,6 +7,8 @@ import type { EngineInterface, Register } from 'claude-code'
 // Bedienung (alles per Klick, die Auswahl wird im Store gemerkt):
 //   ▸ ganz vorn  grün = ausgeklappt, grau = minimiert (Modell, 5h, Woche); Klick schaltet um
 //   Modell       Klick klappt eine Liste (Fable, Opus, Sonnet, Haiku) nach oben auf
+//   Effort       neben dem gewählten Modell in der Liste: low bis max, Klick führt /effort aus
+//   Desktop      übergibt die Session per /desktop an die Desktop-App
 //   ⚙            Klick klappt die Einstellungen nach oben auf:
 //                Sprache, Signatur, Kontext, Reset-Anzeige, Warnung, Farben
 //   /limits      minimiert oder klappt aus, wie der Klick auf ▸
@@ -44,6 +46,9 @@ const MODELLE = [
   { name: 'Haiku', version: '5.5', alias: 'haiku', muster: /haiku/i, teuer: false },
 ] as const
 
+// Effort-Stufen für /effort; alle Modelle oben unterstützen alle fünf (laut Doku von Claude Code)
+const EFFORT_STUFEN = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+
 type Sprache = 'de' | 'en'
 type SpracheWahl = 'auto' | Sprache
 type ResetArt = 'time' | 'countdown'
@@ -54,6 +59,8 @@ const TEXTE = {
     modell: 'Session: ',
     speichern: 'Speichern',
     leeren: 'Leeren',
+    desktop: 'Desktop',
+    effort: 'Effort:',
     speicherPrompt:
       'Aktualisiere jetzt STATUS.md (Stand, nächste Schritte) im passenden Projektordner und alle weiteren Dateien, die laut CLAUDE.md am Sessionende zu pflegen sind (z. B. Tagesdatei, Entscheidungs-Log). Kurz, ohne Rückfragen, nichts anderes ändern.',
     kontext: 'Kontext: ',
@@ -87,6 +94,8 @@ const TEXTE = {
     modell: 'Session: ',
     speichern: 'Save',
     leeren: 'Clear',
+    desktop: 'Desktop',
+    effort: 'Effort:',
     speicherPrompt:
       'Update STATUS.md (state, next steps) in the matching project folder now, plus any other files CLAUDE.md says to maintain at session end (e.g. daily note, decision log). Keep it short, no questions, change nothing else.',
     kontext: 'Context: ',
@@ -128,6 +137,7 @@ const showContext = atom({ plugin: 'usage-bar', key: 'showContext' } as const, t
 const resetMode = atom({ plugin: 'usage-bar', key: 'resetMode' } as const, 'time')
 const warnAt = atom({ plugin: 'usage-bar', key: 'warnAt' } as const, 80)
 const useColors = atom({ plugin: 'usage-bar', key: 'useColors' } as const, true)
+const effortChoice = atom({ plugin: 'usage-bar', key: 'effortChoice' } as const, '')
 const isModelOpen = atom({ plugin: 'usage-bar', key: 'isModelOpen' } as const, false)
 const isSettingsOpen = atom({ plugin: 'usage-bar', key: 'isSettingsOpen' } as const, false)
 
@@ -168,7 +178,7 @@ const restzeit = (iso: string | undefined) => {
   return `${rest}m`
 }
 
-type Stueck = { text: string; color?: string; modell?: true; limit?: true; kontext?: true; aktion?: 'save' | 'clear' }
+type Stueck = { text: string; color?: string; modell?: true; limit?: true; kontext?: true; aktion?: 'save' | 'clear' | 'desktop' }
 type Stufe = { lang: boolean; reset: boolean; uhr: boolean; signatur: boolean; kontext: boolean }
 
 // Von ausführlich bis knapp; die erste Stufe, die in die Breite passt, gewinnt.
@@ -269,6 +279,8 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
               { text: t.speichern, color: modellFarbe, aktion: 'save' as const },
               { text: TRENNER, color: FARBE_SIGNATUR },
               { text: t.leeren, color: modellFarbe, aktion: 'clear' as const },
+              { text: TRENNER, color: FARBE_SIGNATUR },
+              { text: t.desktop, color: modellFarbe, aktion: 'desktop' as const },
             ]),
       ])
     }
@@ -441,6 +453,13 @@ export const register: Register = on => {
       farbenAn,
     })
     const gruen = farbenAn ? FARBE_OK : FARBE_TEXT
+    await read($, effortChoice) // Abo: Liste neu zeichnen, wenn ein Effort gewählt wurde
+    const aktivesModell = MODELLE.find(m => m.muster.test(modellId))
+    const gemerkterEffort = aktivesModell
+      ? await $.store.get(`effort:${aktivesModell.alias}`)
+      : undefined
+    const modellSpalte =
+      Math.max(...MODELLE.map(m => `${m.name} ${m.version}${m.teuer ? ` (${t.teuer})` : ''}`.length)) + 2
 
     // Trennlinie über der Zeile (wie beim Eingabefeld), darunter eine Leerzeile als Schutzraum.
     // Sie ist die oberste Zeile des Blocks; das [-] von Claude Code sitzt an ihrem rechten Ende.
@@ -645,6 +664,36 @@ export const register: Register = on => {
                     {istAktiv ? `● ${text}` : text}
                   </Text>
                 </Button>
+                {/* Effort nur rechts neben dem gewählten Modell */}
+                {istAktiv && (
+                  <Box key="effort" flexShrink={0}>
+                    <Text>{' '.repeat(Math.max(2, modellSpalte - (text.length + 2) + 2))}</Text>
+                    <Text color={FARBE_TEXT}>{`${t.effort} `}</Text>
+                    {EFFORT_STUFEN.map(stufe => {
+                      const gewaehlt = gemerkterEffort === stufe
+                      return (
+                        <Box key={stufe} flexShrink={0}>
+                          <Button
+                            key={`effort-${stufe}`}
+                            label={stufe}
+                            plain
+                            onPress={async () => {
+                              await $.store.set(`effort:${m.alias}`, stufe)
+                              await update($, effortChoice, () => stufe)
+                              await update($, isModelOpen, () => false)
+                              void $.command.run({ command: 'effort', args: stufe }).catch(() => {})
+                            }}
+                          >
+                            <Text color={gewaehlt ? gruen : FARBE_TEXT} bold={gewaehlt && !farbenAn}>
+                              {gewaehlt ? `● ${stufe}` : stufe}
+                            </Text>
+                          </Button>
+                          <Text>{'  '}</Text>
+                        </Box>
+                      )
+                    })}
+                  </Box>
+                )}
               </Box>
             )
           })}
@@ -703,6 +752,9 @@ export const register: Register = on => {
                       // Nicht abwarten: läuft erst, wenn die Session frei ist.
                       if (s.aktion === 'save') {
                         void $.prompt.submit({ text: t.speicherPrompt }).catch(() => {})
+                      } else if (s.aktion === 'desktop') {
+                        // Übergibt die Session an die Desktop-App und beendet das Terminal
+                        void $.command.run({ command: 'desktop' }).catch(() => {})
                       } else {
                         void $.command.run({ command: 'clear' }).catch(() => {})
                       }

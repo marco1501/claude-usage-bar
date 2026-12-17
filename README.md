@@ -11,7 +11,7 @@ Eine Statuszeile für Claude Code, direkt über dem Eingabefeld. Sie zeigt dir a
 Über der Zeile steht eine dezente Trennlinie wie beim Eingabefeld, darunter eine Leerzeile als Schutzraum nach oben. Öffnet sich eine Liste (Modell oder ⚙), steht zwischen ihr und der Zeile ebenfalls eine Leerzeile. Das `[-]` zum Ausblenden zeichnet Claude Code selbst, es sitzt am rechten Ende der Linie. Die Signatur (oder, wenn sie aus ist, das ⚙) schließt bündig mit dem `[-]` ab.
 
 - **Session**: das aktuell genutzte Modell
-- **Speichern** und **Leeren**: zwei Schaltflächen neben dem Modell (siehe Bedienung)
+- **Speichern**, **Leeren** und **Desktop**: drei Schaltflächen neben dem Modell (siehe Bedienung)
 - **Kontext**: wie voll das Kontextfenster der Session ist
 - **5-Stunden-Limit**: Auslastung des 5-Stunden-Limits, mit Uhrzeit des Resets
 - **Wochenlimit**: Auslastung des Wochenlimits, mit Tag und Uhrzeit des Resets
@@ -56,7 +56,8 @@ Alles geht per Mausklick, deine Auswahl wird gemerkt (auch nach einem Neustart):
 | **Kontext-Prozentzahl** | öffnet `/context` |
 | **Speichern** | schickt Claude den Auftrag, `STATUS.md` und weitere Pflegedateien aus deiner `CLAUDE.md` zu aktualisieren (ohne Rückfragen). Er läuft, sobald die Session frei ist. Der Wortlaut steht als `speicherPrompt` oben in `hooks/register.tsx` und lässt sich dort an dein Projekt anpassen. |
 | **Leeren** | führt `/clear` aus |
-| **das Modell** | Liste nach oben: Fable 5.2 (kostenintensiv), Opus 5.5, Sonnet 5.5, Haiku 5.5. Ein Klick wechselt das Modell, ein Klick auf das aktuelle schließt die Liste nur. |
+| **Desktop** | übergibt die Session per `/desktop` an die Desktop-App (das Terminal wird beendet; nur mit Claude-Abo-Login) |
+| **das Modell** | Liste nach oben: Fable 5.2 (kostenintensiv), Opus 5.5, Sonnet 5.5, Haiku 5.5. Ein Klick wechselt das Modell, ein Klick auf das aktuelle schließt die Liste nur. Rechts neben dem gewählten Modell stehen die Effort-Stufen (low, medium, high, xhigh, max); ein Klick führt `/effort <Stufe>` aus. |
 | **⚙** | Einstellungen nach oben: **Sprache** (`auto`, `de`, `en`), **Signatur** (an/aus), **Kontext** (an/aus), **Reset** (Uhrzeit oder Countdown), **Warnung** (aus, 80, 90 oder 95 %) und **Farben** (an = Pastell, aus = alles grau) |
 | **forester.craft** | öffnet forestercraft.com |
 

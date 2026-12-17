@@ -8,6 +8,7 @@ declare module 'claude-code' {
       resetMode: 'time' | 'countdown'
       warnAt: 0 | 80 | 90 | 95
       useColors: boolean
+      effortChoice: string
       isModelOpen: boolean
       isSettingsOpen: boolean
     }
