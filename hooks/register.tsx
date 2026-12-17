@@ -14,6 +14,9 @@ import type { EngineInterface, Register } from 'claude-code'
 //   /limits      minimiert oder klappt aus, wie der Klick auf ▸
 // Bei schmalem Fenster wird die Zeile stufenweise kürzer, statt umzubrechen.
 
+// In der Desktop-App passt die Terminal-Trennlinie nicht (Umbruch in zwei Zeilen) -> dort weglassen.
+const IN_DESKTOP = typeof process !== 'undefined' && Boolean(process.env?.CLAUDE_CODE_HOST_SESSION_ID)
+
 const FARBE_OK = '#7fa88a'
 const FARBE_WARN = '#b8a878'
 const FARBE_KRITISCH = '#b88a8a'
@@ -463,7 +466,7 @@ export const register: Register = on => {
 
     // Trennlinie über der Zeile (wie beim Eingabefeld), darunter eine Leerzeile als Schutzraum.
     // Sie ist die oberste Zeile des Blocks; das [-] von Claude Code sitzt an ihrem rechten Ende.
-    const trennlinie = (
+    const trennlinie = IN_DESKTOP ? null : (
       <Text key="trennlinie" color={FARBE_TEXT}>
         {'─'.repeat(Math.max(1, breite))}
       </Text>
