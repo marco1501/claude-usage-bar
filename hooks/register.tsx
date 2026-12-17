@@ -17,6 +17,25 @@ import type { EngineInterface, Register } from 'claude-code'
 // In der Desktop-App passt die Terminal-Trennlinie nicht (Umbruch in zwei Zeilen) -> dort weglassen.
 const IN_DESKTOP = typeof process !== 'undefined' && Boolean(process.env?.CLAUDE_CODE_HOST_SESSION_ID)
 
+// Öffnet ein Terminal-Fenster (Windows) und setzt die aktuelle Session dort mit `claude --resume` fort.
+async function terminalOeffnen(): Promise<boolean> {
+  try {
+    const id = process.env.CLAUDE_CODE_SESSION_ID
+    if (!id || process.platform !== 'win32') return false
+    const { spawn } = await import('node:child_process')
+    const p = spawn(
+      'cmd.exe',
+      ['/c', 'start', '', 'powershell.exe', '-NoExit', '-Command', `claude --resume ${id}`],
+      { cwd: process.cwd(), detached: true, stdio: 'ignore', windowsHide: true },
+    )
+    p.on('error', () => {})
+    p.unref()
+    return true
+  } catch {
+    return false
+  }
+}
+
 const FARBE_OK = '#7fa88a'
 const FARBE_WARN = '#b8a878'
 const FARBE_KRITISCH = '#b88a8a'
@@ -63,6 +82,8 @@ const TEXTE = {
     speichern: 'Speichern',
     leeren: 'Leeren',
     desktop: 'Desktop',
+    terminal: 'Terminal',
+    terminalFehler: 'Terminal konnte nicht geöffnet werden',
     effort: 'Effort:',
     speicherPrompt:
       'Aktualisiere jetzt STATUS.md (Stand, nächste Schritte) im passenden Projektordner und alle weiteren Dateien, die laut CLAUDE.md am Sessionende zu pflegen sind (z. B. Tagesdatei, Entscheidungs-Log). Kurz, ohne Rückfragen, nichts anderes ändern.',
@@ -98,6 +119,8 @@ const TEXTE = {
     speichern: 'Save',
     leeren: 'Clear',
     desktop: 'Desktop',
+    terminal: 'Terminal',
+    terminalFehler: 'Could not open terminal',
     effort: 'Effort:',
     speicherPrompt:
       'Update STATUS.md (state, next steps) in the matching project folder now, plus any other files CLAUDE.md says to maintain at session end (e.g. daily note, decision log). Keep it short, no questions, change nothing else.',
@@ -283,7 +306,7 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
               { text: TRENNER, color: FARBE_SIGNATUR },
               { text: t.leeren, color: modellFarbe, aktion: 'clear' as const },
               { text: TRENNER, color: FARBE_SIGNATUR },
-              { text: t.desktop, color: modellFarbe, aktion: 'desktop' as const },
+              { text: IN_DESKTOP ? t.terminal : t.desktop, color: modellFarbe, aktion: 'desktop' as const },
             ]),
       ])
     }
@@ -756,8 +779,15 @@ export const register: Register = on => {
                       if (s.aktion === 'save') {
                         void $.prompt.submit({ text: t.speicherPrompt }).catch(() => {})
                       } else if (s.aktion === 'desktop') {
-                        // Übergibt die Session an die Desktop-App und beendet das Terminal
-                        void $.command.run({ command: 'desktop' }).catch(() => {})
+                        if (IN_DESKTOP) {
+                          // In der Desktop-App: öffnet ein Terminal und setzt die Session dort fort
+                          void terminalOeffnen().then(ok => {
+                            if (!ok) $.ui.toast(t.terminalFehler)
+                          })
+                        } else {
+                          // Übergibt die Session an die Desktop-App und beendet das Terminal
+                          void $.command.run({ command: 'desktop' }).catch(() => {})
+                        }
                       } else {
                         void $.command.run({ command: 'clear' }).catch(() => {})
                       }
