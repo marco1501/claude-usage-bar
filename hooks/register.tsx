@@ -1,39 +1,46 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-// Statuszeile über dem Eingabefeld: Modell • Kontext • 5-Stunden-Limit • Wochenlimit.
+// Statuszeile über dem Eingabefeld: Modell • Session • Kontext • 5-Stunden-Limit • Wochenlimit.
 // Die Prozentzahlen (und das Modell) sind farbig (Pastell): grün < 70 %, gelb ab 70 %, rot ab 90 %.
 //
 // Bedienung (alles per Klick, die Auswahl wird im Store gemerkt):
 //   ▸ ganz vorn  grün = ausgeklappt, grau = minimiert (Modell, 5h, Woche); Klick schaltet um
-//   Modell       Klick klappt eine Liste (Fable, Opus, Sonnet, Haiku) nach oben auf
-//   Effort       neben dem gewählten Modell in der Liste: low bis max, Klick führt /effort aus
-//   Desktop      übergibt die Session per /desktop an die Desktop-App
+//   Modell       Klick klappt eine Liste (Fable, Opus, Sonnet, Haiku) nach oben auf;
+//                neben dem gewählten Modell stehen die Effort-Stufen (low bis max), Klick führt /effort aus
+//   Session      Klick klappt ein Menü auf: Speichern, Leeren, Fortsetzen in der anderen Oberfläche
+//                (Terminal: Desktop-App per /desktop; Desktop-App: neues Terminal mit `claude --resume`)
 //   ⚙            Klick klappt die Einstellungen nach oben auf:
 //                Sprache, Signatur, Kontext, Reset-Anzeige, Warnung, Farben
 //   /limits      minimiert oder klappt aus, wie der Klick auf ▸
 // Bei schmalem Fenster wird die Zeile stufenweise kürzer, statt umzubrechen.
-
-// In der Desktop-App passt die Terminal-Trennlinie nicht (Umbruch in zwei Zeilen) -> dort weglassen.
-const IN_DESKTOP = typeof process !== 'undefined' && Boolean(process.env?.CLAUDE_CODE_HOST_SESSION_ID)
+// Terminal: Trennlinie, Signatur und ⚙ am rechten Rand. Desktop-App: ohne Linie und Signatur, mittig.
 
 // Öffnet ein Terminal-Fenster (Windows) und setzt die aktuelle Session dort mit `claude --resume` fort.
-async function terminalOeffnen(): Promise<boolean> {
+async function terminalOeffnen($: EngineInterface): Promise<boolean> {
   try {
-    const id = process.env.CLAUDE_CODE_SESSION_ID
-    if (!id || process.platform !== 'win32') return false
-    const { spawn } = await import('node:child_process')
-    const p = spawn(
+    const id = await $.session.id()
+    if (!id) return false
+    // `start` kehrt sofort zurück; das Terminal läuft danach unabhängig weiter.
+    const { exitCode } = await $.process.run([
       'cmd.exe',
-      ['/c', 'start', '', 'powershell.exe', '-NoExit', '-Command', `claude --resume ${id}`],
-      { cwd: process.cwd(), detached: true, stdio: 'ignore', windowsHide: true },
-    )
-    p.on('error', () => {})
-    p.unref()
-    return true
+      '/c',
+      'start',
+      '',
+      'powershell.exe',
+      '-NoExit',
+      '-Command',
+      `claude --resume ${id}`,
+    ])
+    return exitCode === 0
   } catch {
     return false
   }
+}
+
+// Öffnet eine Adresse im Standardbrowser (Windows)
+function urlOeffnen($: EngineInterface, url: string) {
+  void $.process.run(['cmd.exe', '/c', 'start', '', url]).catch(() => {})
 }
 
 const FARBE_OK = '#7fa88a'
@@ -79,10 +86,14 @@ type ResetArt = 'time' | 'countdown'
 const TEXTE = {
   de: {
     modell: 'Session: ',
+    modellLabel: 'Modell: ',
+    sessionKnopf: 'Session',
     speichern: 'Speichern',
     leeren: 'Leeren',
     desktop: 'Desktop',
     terminal: 'Terminal',
+    terminalFortsetzen: 'Im Terminal fortsetzen',
+    desktopFortsetzen: 'In der Desktop-App fortsetzen',
     terminalFehler: 'Terminal konnte nicht geöffnet werden',
     effort: 'Effort:',
     speicherPrompt:
@@ -116,10 +127,14 @@ const TEXTE = {
   },
   en: {
     modell: 'Session: ',
+    modellLabel: 'Model: ',
+    sessionKnopf: 'Session',
     speichern: 'Save',
     leeren: 'Clear',
     desktop: 'Desktop',
     terminal: 'Terminal',
+    terminalFortsetzen: 'Continue in terminal',
+    desktopFortsetzen: 'Continue in the desktop app',
     terminalFehler: 'Could not open terminal',
     effort: 'Effort:',
     speicherPrompt:
@@ -165,6 +180,7 @@ const warnAt = atom({ plugin: 'usage-bar', key: 'warnAt' } as const, 80)
 const useColors = atom({ plugin: 'usage-bar', key: 'useColors' } as const, true)
 const effortChoice = atom({ plugin: 'usage-bar', key: 'effortChoice' } as const, '')
 const isModelOpen = atom({ plugin: 'usage-bar', key: 'isModelOpen' } as const, false)
+const isSessionOpen = atom({ plugin: 'usage-bar', key: 'isSessionOpen' } as const, false)
 const isSettingsOpen = atom({ plugin: 'usage-bar', key: 'isSettingsOpen' } as const, false)
 
 const ampel = (prozent: number) =>
@@ -204,7 +220,7 @@ const restzeit = (iso: string | undefined) => {
   return `${rest}m`
 }
 
-type Stueck = { text: string; color?: string; modell?: true; limit?: true; kontext?: true; aktion?: 'save' | 'clear' | 'desktop' }
+type Stueck = { text: string; color?: string; modell?: true; session?: true; limit?: true; kontext?: true; aktion?: 'save' | 'clear' | 'desktop' }
 type Stufe = { lang: boolean; reset: boolean; uhr: boolean; signatur: boolean; kontext: boolean }
 
 // Von ausführlich bis knapp; die erste Stufe, die in die Breite passt, gewinnt.
@@ -217,7 +233,24 @@ const STUFEN: Stufe[] = [
 // Minimiert: Modell, 5h und Woche, ohne Kontext und ohne Reset-Zeiten
 const MINI_STUFE: Stufe = { lang: false, reset: false, uhr: false, signatur: false, kontext: false }
 
-const laenge = (stuecke: Stueck[]) => stuecke.reduce((n, s) => n + s.text.length, 0)
+// Desktop-App: Knöpfe (Button) belegen links und rechts je eine Zelle mehr als ihr Text. Damit der
+// Punkt überall gleich weit von beiden Nachbarn sitzt, wird dort ein Leerzeichen weniger gesetzt.
+const TRENNER_LUFT = 2
+const KNOPF_RAND = 1
+const istKnopf = (s?: Stueck) => Boolean(s && (s.modell || s.session || s.limit || s.kontext || s.aktion))
+const desktopTrenner = (links?: Stueck, rechts?: Stueck): Stueck => ({
+  text:
+    ' '.repeat(TRENNER_LUFT - (istKnopf(links) ? KNOPF_RAND : 0)) +
+    '•' +
+    ' '.repeat(TRENNER_LUFT - (istKnopf(rechts) ? KNOPF_RAND : 0)),
+  color: FARBE_SIGNATUR,
+})
+// Zeichen des Trenners zwischen zwei Knöpfen (Modell | Session): Luft auf beiden Seiten minus Knopfrand, plus Punkt
+const DESKTOP_TRENNER_LAENGE = 2 * (TRENNER_LUFT - KNOPF_RAND) + 1
+
+// Desktop: Knöpfe belegen links und rechts je eine Zelle mehr als ihr Text, das zählt zur Breite
+const laenge = (stuecke: Stueck[], desktop = false) =>
+  stuecke.reduce((n, s) => n + s.text.length + (desktop && istKnopf(s) ? 2 * KNOPF_RAND : 0), 0)
 
 const istDeutsch = (wert: unknown) =>
   typeof wert === 'string' && /^(de|german|deutsch)/i.test(wert.trim())
@@ -262,6 +295,7 @@ type Ansicht = {
   zeigeKontext: boolean
   resetArt: ResetArt
   farbenAn: boolean
+  imDesktop: boolean
 }
 
 type Zeile = {
@@ -295,18 +329,16 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
 
     if (modellId) {
       abschnitte.push([
-        { text: stufe.kontext ? t.modell : '' },
+        { text: stufe === MINI_STUFE ? '' : t.modellLabel },
         { text: modellName(modellId), color: modellFarbe, modell: true },
-        // Reihenfolge: Modell, Speichern, Leeren, danach die Limits
+        // Modell • Session (Menü: Speichern, Leeren, Fortsetzen in der anderen Oberfläche)
         ...(stufe === MINI_STUFE
           ? []
           : [
-              { text: TRENNER, color: FARBE_SIGNATUR },
-              { text: t.speichern, color: modellFarbe, aktion: 'save' as const },
-              { text: TRENNER, color: FARBE_SIGNATUR },
-              { text: t.leeren, color: modellFarbe, aktion: 'clear' as const },
-              { text: TRENNER, color: FARBE_SIGNATUR },
-              { text: IN_DESKTOP ? t.terminal : t.desktop, color: modellFarbe, aktion: 'desktop' as const },
+              a.imDesktop
+                ? desktopTrenner({ text: '', modell: true }, { text: '', session: true })
+                : { text: TRENNER, color: FARBE_SIGNATUR },
+              { text: t.sessionKnopf, color: modellFarbe, session: true as const },
             ]),
       ])
     }
@@ -314,7 +346,7 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
     if (stufe.kontext && a.zeigeKontext && typeof kontext === 'number') {
       abschnitte.push([
         { text: t.kontext },
-        { text: `${Math.round(kontext)} %`, color: farbe(kontext), kontext: true },
+        { text: `${Math.round(kontext)}${a.imDesktop ? '%' : ' %'}`, color: farbe(kontext), kontext: true },
       ])
     }
 
@@ -334,7 +366,7 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
       }
       abschnitte.push([
         { text: `${f.name}: ` },
-        { text: `${Math.round(f.limit.percentUsed)} %`, color: farbe(f.limit.percentUsed), limit: true },
+        { text: `${Math.round(f.limit.percentUsed)}${a.imDesktop ? '%' : ' %'}`, color: farbe(f.limit.percentUsed), limit: true },
         ...(reset ? [{ text: reset }] : []),
       ])
     }
@@ -345,7 +377,13 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
 
     const stuecke: Stueck[] = []
     abschnitte.forEach((abschnitt, i) => {
-      if (i > 0) stuecke.push({ text: TRENNER, color: FARBE_SIGNATUR })
+      if (i > 0) {
+        stuecke.push(
+          a.imDesktop
+            ? desktopTrenner(stuecke[stuecke.length - 1], abschnitt[0])
+            : { text: TRENNER, color: FARBE_SIGNATUR },
+        )
+      }
       stuecke.push(...abschnitt)
     })
     return stuecke
@@ -359,18 +397,23 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
   let stuecke: Stueck[] = []
   let mitSignatur = false
   for (const stufe of STUFEN) {
-    if (stufe.signatur && !a.zeigeSignatur) continue
+    if (stufe.signatur && (!a.zeigeSignatur || a.imDesktop)) continue
+    // Desktop: Reset-Zeiten immer zeigen, bei Platzmangel nur mit Kurznamen
+    if (a.imDesktop && !stufe.reset) continue
     stuecke = bauen(stufe)
     mitSignatur = stufe.signatur
-    const bedarf = laenge(stuecke) + (stufe.signatur ? 2 + SIGNATUR_LAENGE - SIGNATUR_UEBERHANG : 0)
+    const bedarf = laenge(stuecke, a.imDesktop) + (stufe.signatur ? 2 + SIGNATUR_LAENGE - SIGNATUR_UEBERHANG : 0)
     if (bedarf <= platz) break
   }
 
   // Lücke aus Leerzeichen bis zum rechten Rand: mit Signatur steht sie ganz rechts,
   // ohne Signatur rückt das Zahnrad an ihre Stelle (die 2 Zeichen Luft davor entfallen dann)
-  const luecke = mitSignatur
-    ? Math.max(2, platz - laenge(stuecke) - (SIGNATUR_LAENGE - SIGNATUR_UEBERHANG))
-    : Math.max(1, a.breite - PRAEFIX_LAENGE - laenge(stuecke))
+  // Desktop: Zahnrad direkt hinter der Zeile (kein [-] am Rand, die Breite ist dort unzuverlässig)
+  const luecke = a.imDesktop
+    ? 1
+    : mitSignatur
+      ? Math.max(2, platz - laenge(stuecke) - (SIGNATUR_LAENGE - SIGNATUR_UEBERHANG))
+      : Math.max(1, a.breite - PRAEFIX_LAENGE - laenge(stuecke))
 
   return { t, modellId, stuecke, mitSignatur, luecke }
 }
@@ -453,11 +496,12 @@ export const register: Register = on => {
 
   // Die Zeile über dem Eingabefeld
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const imDesktop = e.surface !== 'terminal'
     if (e.props.hasSurvey) {
       return next(e)
     }
 
-    const { Box, Text, Link, Button } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const istMini = await read($, isMinimized)
     const wahl = await read($, lang)
     const zeigeSignatur = await read($, showSignature)
@@ -467,6 +511,7 @@ export const register: Register = on => {
     const farbenAn = await read($, useColors)
     const istModellOffen = await read($, isModelOpen)
     const istEinstellungenOffen = await read($, isSettingsOpen)
+    const istSessionOffen = await read($, isSessionOpen)
     const breite = e.props.bodyColumns
 
     const { t, modellId, stuecke, mitSignatur, luecke } = await zeileBauen($, {
@@ -477,6 +522,7 @@ export const register: Register = on => {
       zeigeKontext,
       resetArt,
       farbenAn,
+      imDesktop,
     })
     const gruen = farbenAn ? FARBE_OK : FARBE_TEXT
     await read($, effortChoice) // Abo: Liste neu zeichnen, wenn ein Effort gewählt wurde
@@ -489,11 +535,34 @@ export const register: Register = on => {
 
     // Trennlinie über der Zeile (wie beim Eingabefeld), darunter eine Leerzeile als Schutzraum.
     // Sie ist die oberste Zeile des Blocks; das [-] von Claude Code sitzt an ihrem rechten Ende.
-    const trennlinie = IN_DESKTOP ? null : (
+    const trennlinie = imDesktop ? null : (
       <Text key="trennlinie" color={FARBE_TEXT}>
         {'─'.repeat(Math.max(1, breite))}
       </Text>
     )
+
+    // Speichern / Leeren / Desktop bzw. Terminal (Zeile im Terminal, Menü in der Desktop-App)
+    const aktionAusfuehren = async (aktion: 'save' | 'clear' | 'desktop') => {
+      await update($, isSessionOpen, () => false)
+      await update($, isModelOpen, () => false)
+      await update($, isSettingsOpen, () => false)
+      // Nicht abwarten: läuft erst, wenn die Session frei ist.
+      if (aktion === 'save') {
+        void $.prompt.submit({ text: t.speicherPrompt }).catch(() => {})
+      } else if (aktion === 'desktop') {
+        if (imDesktop) {
+          // In der Desktop-App: öffnet ein Terminal und setzt die Session dort fort
+          void terminalOeffnen($).then(ok => {
+            if (!ok) $.ui.toast(t.terminalFehler)
+          })
+        } else {
+          // Übergibt die Session an die Desktop-App und beendet das Terminal
+          void $.command.run({ command: 'desktop' }).catch(() => {})
+        }
+      } else {
+        void $.command.run({ command: 'clear' }).catch(() => {})
+      }
+    }
 
     // Pfeil ganz vorn: grün = ausgeklappt, grau = minimiert; Klick schaltet um
     const pfeil = (
@@ -504,6 +573,7 @@ export const register: Register = on => {
           plain
           onPress={async () => {
             await update($, isMinimized, () => !istMini)
+            await update($, isSessionOpen, () => false)
             await update($, isModelOpen, () => false)
             await update($, isSettingsOpen, () => false)
             await $.store.set('minimiert', !istMini)
@@ -532,7 +602,7 @@ export const register: Register = on => {
         </Box>
       ) : (
         <Box key={key} flexShrink={0}>
-          <Text color={s.color ?? FARBE_TEXT} bold={s.text === TRENNER}>
+          <Text color={s.color ?? FARBE_TEXT} bold={s.text === TRENNER && !imDesktop}>
             {s.text}
           </Text>
         </Box>
@@ -543,7 +613,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {trennlinie}
-          <Box flexWrap="nowrap" marginTop={1}>
+          <Box flexWrap="nowrap" marginTop={imDesktop ? 0 : 1} {...(imDesktop ? { justifyContent: 'center' as const } : {})}>
             {pfeil}
             {stuecke.map((s, i) => stueckAnzeigen(s, `m${i}`))}
           </Box>
@@ -649,6 +719,7 @@ export const register: Register = on => {
           plain
           onPress={async () => {
             await update($, isSettingsOpen, () => !istEinstellungenOffen)
+            await update($, isSessionOpen, () => false)
             await update($, isModelOpen, () => false)
           }}
         >
@@ -658,20 +729,34 @@ export const register: Register = on => {
     )
 
     // Spalte, in der das ⚙ beginnt; die Einstellungen klappen bündig darüber auf
-    const iconSpalte = PRAEFIX_LAENGE + laenge(stuecke) + luecke
+    // Desktop: ganze Zeile mittig im Fenster; die Menüs rücken um denselben Einzug nach rechts
+    const zeilenBreite = PRAEFIX_LAENGE + laenge(stuecke, imDesktop) + luecke + ICONS_LAENGE
+    const zentrierEinzug = imDesktop ? Math.max(0, Math.floor((breite - zeilenBreite) / 2)) : 0
+
+    // Session-Menü bündig über dem Session-Knopf: Pfeil, Modellname, Trenner davor
+    const sessionEinzug = imDesktop
+      ? zentrierEinzug +
+        PRAEFIX_LAENGE +
+        t.modellLabel.length +
+        modellName(modellId).length +
+        KNOPF_RAND +
+        DESKTOP_TRENNER_LAENGE +
+        KNOPF_RAND
+      : PRAEFIX_LAENGE + t.modellLabel.length + modellName(modellId).length + TRENNER.length
+    const iconSpalte = zentrierEinzug + PRAEFIX_LAENGE + laenge(stuecke, imDesktop) + luecke
     const einstellungenEinzug = Math.max(0, Math.min(iconSpalte, breite - listenBreite - RAND))
 
     return (
       <Box flexDirection="column">
         {trennlinie}
-        <Text key="schutzraum">{' '}</Text>
+        {!imDesktop && <Text key="schutzraum">{' '}</Text>}
         {istModellOffen &&
           MODELLE.map(m => {
             const istAktiv = m.muster.test(modellId)
             const text = `${m.name} ${m.version}${m.teuer ? ` (${t.teuer})` : ''}`
 
             return (
-              <Box key={m.name} marginLeft={PRAEFIX_LAENGE + t.modell.length}>
+              <Box key={m.name} marginLeft={zentrierEinzug + PRAEFIX_LAENGE + t.modellLabel.length}>
                 {/* plain: ohne Klammern; das gewählte Modell im Grün der Zeile, die anderen grau */}
                 <Button
                   key={`modell-${m.name}`}
@@ -723,6 +808,23 @@ export const register: Register = on => {
               </Box>
             )
           })}
+        {istSessionOffen && (
+          <Box key="session-aktionen" flexDirection="column" marginLeft={sessionEinzug}>
+            {(
+              [
+                ['save', t.speichern],
+                ['clear', t.leeren],
+                ['desktop', imDesktop ? t.terminalFortsetzen : t.desktopFortsetzen],
+              ] as const
+            ).map(([aktion, text]) => (
+              <Box key={aktion} flexShrink={0}>
+                <Button key={`menue-${aktion}`} label={text} plain onPress={() => aktionAusfuehren(aktion)}>
+                  <Text color={FARBE_TEXT}>{text}</Text>
+                </Button>
+              </Box>
+            ))}
+          </Box>
+        )}
         {istEinstellungenOffen && (
           <Box key="einstellungen" flexDirection="column" marginLeft={einstellungenEinzug}>
             {einstellungen.map(zeile => (
@@ -743,8 +845,8 @@ export const register: Register = on => {
           </Box>
         )}
         {/* Leerzeile zwischen offenem Dropdown und der Zeile */}
-        {(istModellOffen || istEinstellungenOffen) && <Text key="dropdown-abstand">{' '}</Text>}
-        <Box flexWrap="nowrap">
+        {(istModellOffen || istSessionOffen || istEinstellungenOffen) && <Text key="dropdown-abstand">{' '}</Text>}
+        <Box flexWrap="nowrap" {...(imDesktop ? { justifyContent: 'center' as const } : {})}>
           {pfeil}
           {stuecke.map((s, i) => {
             if (s.modell) {
@@ -756,6 +858,26 @@ export const register: Register = on => {
                     plain
                     onPress={async () => {
                       await update($, isModelOpen, () => !istModellOffen)
+                      await update($, isSessionOpen, () => false)
+                      await update($, isSettingsOpen, () => false)
+                    }}
+                  >
+                    <Text color={s.color}>{s.text}</Text>
+                  </Button>
+                </Box>
+              )
+            }
+
+            if (s.session) {
+              return (
+                <Box key={`s${i}`} flexShrink={0}>
+                  <Button
+                    key="session"
+                    label={s.text}
+                    plain
+                    onPress={async () => {
+                      await update($, isSessionOpen, () => !istSessionOffen)
+                      await update($, isModelOpen, () => false)
                       await update($, isSettingsOpen, () => false)
                     }}
                   >
@@ -772,26 +894,7 @@ export const register: Register = on => {
                     key={`aktion-${s.aktion}`}
                     label={s.text}
                     plain
-                    onPress={async () => {
-                      await update($, isModelOpen, () => false)
-                      await update($, isSettingsOpen, () => false)
-                      // Nicht abwarten: läuft erst, wenn die Session frei ist.
-                      if (s.aktion === 'save') {
-                        void $.prompt.submit({ text: t.speicherPrompt }).catch(() => {})
-                      } else if (s.aktion === 'desktop') {
-                        if (IN_DESKTOP) {
-                          // In der Desktop-App: öffnet ein Terminal und setzt die Session dort fort
-                          void terminalOeffnen().then(ok => {
-                            if (!ok) $.ui.toast(t.terminalFehler)
-                          })
-                        } else {
-                          // Übergibt die Session an die Desktop-App und beendet das Terminal
-                          void $.command.run({ command: 'desktop' }).catch(() => {})
-                        }
-                      } else {
-                        void $.command.run({ command: 'clear' }).catch(() => {})
-                      }
-                    }}
+                    onPress={() => aktionAusfuehren(s.aktion!)}
                   >
                     <Text color={s.color}>{s.text}</Text>
                   </Button>
@@ -808,6 +911,8 @@ export const register: Register = on => {
           )}
           {/* Ohne Signatur: Platzhalter ohne Breite am Rand, das Zahnrad ragt wie die Signatur
               unter das [-] und endet bündig mit ihm */}
+          {imDesktop && zahnrad}
+          {!imDesktop && (
           <Box key="icons" flexShrink={0} {...(mitSignatur ? {} : { width: 0 })}>
             {mitSignatur ? (
               zahnrad
@@ -818,13 +923,18 @@ export const register: Register = on => {
             )}
             {mitSignatur && <Text>{'  '}</Text>}
           </Box>
+          )}
           {mitSignatur && (
             <Box key="signatur" flexShrink={0} width={SIGNATUR_LAENGE - SIGNATUR_UEBERHANG}>
               <Box position="absolute" right={-SIGNATUR_UEBERHANG}>
-                <Text color={FARBE_SIGNATUR}>
-                  {SIGNATUR_VOR}
-                  <Link href={SIGNATUR_LINK}>{SIGNATUR_NAME}</Link>
-                </Text>
+                {/* Knopf statt Link: manche Terminals (z. B. das Terminal-Fenster der Desktop-App) zeigen
+                    bei einem Link die Adresse daneben an und schieben damit das Zahnrad aus dem Bild */}
+                <Text color={FARBE_SIGNATUR}>{SIGNATUR_VOR}</Text>
+                <Button key="signatur-link" label={SIGNATUR_NAME} plain onPress={() => urlOeffnen($, SIGNATUR_LINK)}>
+                  <Text color={FARBE_SIGNATUR} underline>
+                    {SIGNATUR_NAME}
+                  </Text>
+                </Button>
               </Box>
             </Box>
           )}

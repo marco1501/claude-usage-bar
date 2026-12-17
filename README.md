@@ -1,17 +1,25 @@
 # Claude Usage Bar
 
-Eine Statuszeile für Claude Code, direkt über dem Eingabefeld. Sie zeigt dir auf einen Blick, wie viel du schon verbraucht hast, und du kannst per Klick das Modell wechseln:
+Eine Statuszeile für Claude Code, direkt über dem Eingabefeld. Sie zeigt dir auf einen Blick, wie viel du schon verbraucht hast. Modell, Effort und Session-Aktionen wählst du per Klick. Es gibt sie im Terminal und in der Desktop-App.
+
+**Terminal:**
 
 ```
 ──────────────────────────────────────────────────────────────────────────────────────────────── [-]
 
-▸ Session: Sonnet 5.5 • Speichern • Leeren • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)   ⚙   made by forester.craft
+▸  Modell: Sonnet 5.5 • Session • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)   ⚙   made by forester.craft
 ```
 
-Über der Zeile steht eine dezente Trennlinie wie beim Eingabefeld, darunter eine Leerzeile als Schutzraum nach oben. Öffnet sich eine Liste (Modell oder ⚙), steht zwischen ihr und der Zeile ebenfalls eine Leerzeile. Das `[-]` zum Ausblenden zeichnet Claude Code selbst, es sitzt am rechten Ende der Linie. Die Signatur (oder, wenn sie aus ist, das ⚙) schließt bündig mit dem `[-]` ab.
+**Desktop-App** (mittig, ohne Trennlinie und Signatur):
 
-- **Session**: das aktuell genutzte Modell
-- **Speichern**, **Leeren** und **Desktop**: drei Schaltflächen neben dem Modell (siehe Bedienung)
+```
+▸   Modell: Sonnet 5.5   •   Session   •   Kontext: 9%   •   5h: 9% (bis 19:10)   •   Woche: 27% (bis Do 22:00)   ⚙
+```
+
+Im Terminal steht über der Zeile eine dezente Trennlinie wie beim Eingabefeld, darunter eine Leerzeile als Schutzraum nach oben. Öffnet sich ein Menü, steht zwischen ihm und der Zeile ebenfalls eine Leerzeile. Das `[-]` zum Ausblenden zeichnet Claude Code selbst, es sitzt am rechten Ende der Linie.
+
+- **Modell**: das aktuell genutzte Modell; ein Klick öffnet die Modellliste mit den Effort-Stufen
+- **Session**: Menü mit **Speichern**, **Leeren** und dem Fortsetzen in der anderen Oberfläche (siehe Bedienung)
 - **Kontext**: wie voll das Kontextfenster der Session ist
 - **5-Stunden-Limit**: Auslastung des 5-Stunden-Limits, mit Uhrzeit des Resets
 - **Wochenlimit**: Auslastung des Wochenlimits, mit Tag und Uhrzeit des Resets
@@ -51,15 +59,24 @@ Alles geht per Mausklick, deine Auswahl wird gemerkt (auch nach einem Neustart):
 
 | Klick auf | Was passiert |
 |---|---|
-| **▸** ganz vorn | Zeile minimieren auf `▸ Sonnet 5.5 • 5h: 9 % • Woche: 27 %` und wieder ausklappen (grün = ausgeklappt, grau = minimiert) |
+| **▸** ganz vorn | Zeile minimieren auf `▸ Sonnet 5.5 • 5h • Woche` und wieder ausklappen (grün = ausgeklappt, grau = minimiert) |
 | **5h- oder Wochen-Prozentzahl** | öffnet direkt die `/usage`-Seite mit allen Limits |
 | **Kontext-Prozentzahl** | öffnet `/context` |
+| **das Modell** | Liste nach oben: Fable 5.2 (kostenintensiv), Opus 5.5, Sonnet 5.5, Haiku 5.5. Ein Klick wechselt das Modell, ein Klick auf das aktuelle schließt die Liste nur. Rechts neben dem gewählten Modell stehen die Effort-Stufen (low, medium, high, xhigh, max); ein Klick führt `/effort <Stufe>` aus. |
+| **Session** | Menü nach oben mit drei Einträgen (siehe unten) |
+| **⚙** | Einstellungen nach oben: **Sprache** (`auto`, `de`, `en`), **Signatur** (an/aus), **Kontext** (an/aus), **Reset** (Uhrzeit oder Countdown), **Warnung** (aus, 80, 90 oder 95 %) und **Farben** (an = Pastell, aus = alles grau) |
+| **forester.craft** | öffnet forestercraft.com im Browser (nur im Terminal sichtbar) |
+
+Es ist immer nur ein Menü offen (Modell, Session oder Einstellungen); ein Klick auf eines schließt die anderen.
+
+**Das Session-Menü**
+
+| Eintrag | Was passiert |
+|---|---|
 | **Speichern** | schickt Claude den Auftrag, `STATUS.md` und weitere Pflegedateien aus deiner `CLAUDE.md` zu aktualisieren (ohne Rückfragen). Er läuft, sobald die Session frei ist. Der Wortlaut steht als `speicherPrompt` oben in `hooks/register.tsx` und lässt sich dort an dein Projekt anpassen. |
 | **Leeren** | führt `/clear` aus |
-| **Desktop** | übergibt die Session per `/desktop` an die Desktop-App (das Terminal wird beendet; nur mit Claude-Abo-Login) |
-| **das Modell** | Liste nach oben: Fable 5.2 (kostenintensiv), Opus 5.5, Sonnet 5.5, Haiku 5.5. Ein Klick wechselt das Modell, ein Klick auf das aktuelle schließt die Liste nur. Rechts neben dem gewählten Modell stehen die Effort-Stufen (low, medium, high, xhigh, max); ein Klick führt `/effort <Stufe>` aus. |
-| **⚙** | Einstellungen nach oben: **Sprache** (`auto`, `de`, `en`), **Signatur** (an/aus), **Kontext** (an/aus), **Reset** (Uhrzeit oder Countdown), **Warnung** (aus, 80, 90 oder 95 %) und **Farben** (an = Pastell, aus = alles grau) |
-| **forester.craft** | öffnet forestercraft.com |
+| **In der Desktop-App fortsetzen** (Terminal) | übergibt die Session per `/desktop` an die Desktop-App (das Terminal wird beendet; nur mit Claude-Abo-Login) |
+| **Im Terminal fortsetzen** (Desktop-App) | öffnet ein Windows-Terminal und setzt die Session dort mit `claude --resume` fort |
 
 Der Befehl `/limits` minimiert die Zeile oder klappt sie wieder aus, wie der Klick auf ▸.
 
@@ -70,8 +87,8 @@ Der Befehl `/limits` minimiert die Zeile oder klappt sie wieder aus, wie der Kli
 Die Zeile gibt es auf Deutsch und Englisch:
 
 ```
-Session: Sonnet 5.5 • Speichern • Leeren • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)
-Session: Sonnet 5.5 • Save • Clear • Context: 9 % • 5-hour limit: 9 % (until 19:10) • Weekly limit: 27 % (until Thu 22:00)
+Modell: Sonnet 5.5 • Session • Kontext: 9 % • 5-Stunden-Limit: 9 % (bis 19:10 Uhr) • Wochenlimit: 27 % (bis Do 22:00 Uhr)
+Model: Sonnet 5.5 • Session • Context: 9 % • 5-hour limit: 9 % (until 19:10) • Weekly limit: 27 % (until Thu 22:00)
 ```
 
 Bei `auto` übernimmt das Plugin die Sprache aus deiner Claude-Code-Einstellung `language` (steht dort „german" oder „deutsch", ist es Deutsch, sonst Englisch). Fehlt die Einstellung, nimmt es die Systemsprache. Umstellen kannst du es über das ⚙.
@@ -82,6 +99,9 @@ Bei `auto` übernimmt das Plugin die Sprache aus deiner Claude-Code-Einstellung 
 - Du brauchst eine aktuelle Claude-Code-Version, weil das Plugin die neue Plugin-API (`ui.render`) nutzt.
 - Unter dem Eingabefeld zeichnet das Plugin nur eine leere Zeile. Eine eigene `statusLine` aus deiner `settings.json` wird dadurch ausgeblendet. Die Trennlinie und die Leerzeile über der Zeile gehören zum Block des Plugins; das `[-]` von Claude Code sitzt immer auf der obersten Zeile des Blocks, also auf der Trennlinie. Signatur und ⚙ ragen dafür etwas über den Rand des Blocks hinaus (`SIGNATUR_UEBERHANG` in `hooks/register.tsx`).
 - Der Countdown beim Reset zählt nicht live herunter, sondern aktualisiert sich, wenn die Zeile neu gezeichnet wird (z. B. nach einer Antwort).
+- Die Desktop-App kennt keinen Rand mit `[-]`: Dort fehlen Trennlinie und Signatur, die Zeile steht mittig. Die Abstände rund um die Trennpunkte sind darauf abgestimmt, dass Knöpfe in der Desktop-App links und rechts eine Zelle mehr belegen als ihr Text (`TRENNER_LUFT` und `KNOPF_RAND` in `hooks/register.tsx`).
+- Der Link „forester.craft“ ist ein Knopf, der den Browser über `cmd /c start` öffnet (nur Windows). Ein echter Link würde in manchen Terminals die Adresse sichtbar danebenschreiben.
+- „Im Terminal fortsetzen“ in der Desktop-App öffnet ein Windows-Terminal (`cmd.exe` und `powershell.exe`); auf anderen Systemen fehlt dafür noch die Unterstützung.
 - Wie Symbole wie ⚙ und ▸ aussehen, hängt von der Schrift deines Terminals ab. In manchen Terminals sitzt die Markierung beim Darüberfahren leicht versetzt.
 - Farben, Signatur und die Modellliste (`MODELLE`) stehen oben in `hooks/register.tsx` (`FARBE_*`, `SIGNATUR_*`).
 
