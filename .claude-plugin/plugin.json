@@ -1,7 +1,7 @@
 {
   "name": "usage-bar",
-  "version": "0.9.0",
-  "description": "User limits: 5 hours & week · made by forester.craft",
+  "version": "1.0.0",
+  "description": "Usage bar for Claude Code: model, context, 5-hour and weekly limits · by forester.craft",
   "author": { "name": "Marco Förster" },
   "license": "MIT",
   "types": "./types/index.d.ts"

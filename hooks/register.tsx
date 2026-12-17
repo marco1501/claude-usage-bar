@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 // Statuszeile über dem Eingabefeld: Modell • Session • Kontext • 5-Stunden-Limit • Wochenlimit.
-// Die Prozentzahlen (und das Modell) sind farbig (Pastell): grün < 70 %, gelb ab 70 %, rot ab 90 %.
+// Die Prozentzahlen (und das Modell) sind farbig (Pastell): grün < 50 %, gelb ab 50 %, rot ab 80 %.
 //
 // Bedienung (alles per Klick, die Auswahl wird im Store gemerkt):
 //   ▸ ganz vorn  grün = ausgeklappt, grau = minimiert (Modell, 5h, Woche); Klick schaltet um
@@ -10,11 +10,12 @@ import type { EngineInterface, Register } from 'claude-code'
 //                neben dem gewählten Modell stehen die Effort-Stufen (low bis max), Klick führt /effort aus
 //   Session      Klick klappt ein Menü auf: Speichern, Leeren, Fortsetzen in der anderen Oberfläche
 //                (Terminal: Desktop-App per /desktop; Desktop-App: neues Terminal mit `claude --resume`)
-//   ⚙            Klick klappt die Einstellungen nach oben auf:
-//                Sprache, Signatur, Kontext, Reset-Anzeige, Warnung, Farben
+//   ⚙            Klick klappt die Einstellungen nach oben auf (linksbündig mit festem Randabstand):
+//                Sprache, Kontext, Reset-Anzeige, Warnung, Farben
 //   /limits      minimiert oder klappt aus, wie der Klick auf ▸
 // Bei schmalem Fenster wird die Zeile stufenweise kürzer, statt umzubrechen.
-// Terminal: Trennlinie, Signatur und ⚙ am rechten Rand. Desktop-App: ohne Linie und Signatur, mittig.
+// Terminal und Desktop-App: die Zeile steht mittig, das ⚙ direkt hinter dem Wochenlimit.
+// Terminal zusätzlich mit Trennlinie über der Zeile.
 
 // Öffnet ein Terminal-Fenster (Windows) und setzt die aktuelle Session dort mit `claude --resume` fort.
 async function terminalOeffnen($: EngineInterface): Promise<boolean> {
@@ -38,11 +39,6 @@ async function terminalOeffnen($: EngineInterface): Promise<boolean> {
   }
 }
 
-// Öffnet eine Adresse im Standardbrowser (Windows)
-function urlOeffnen($: EngineInterface, url: string) {
-  void $.process.run(['cmd.exe', '/c', 'start', '', url]).catch(() => {})
-}
-
 const FARBE_OK = '#7fa88a'
 const FARBE_WARN = '#b8a878'
 const FARBE_KRITISCH = '#b88a8a'
@@ -50,21 +46,13 @@ const FARBE_SIGNATUR = '#555555'
 // Theme-Farbe 'inactive': dasselbe Grau wie Hinweise ("shift+tab to cycle")
 const FARBE_TEXT = 'inactive'
 
-const SIGNATUR_VOR = 'made by '
-const SIGNATUR_NAME = 'forester.craft'
-const SIGNATUR_LAENGE = SIGNATUR_VOR.length + SIGNATUR_NAME.length
-// So viele Spalten ragt die Signatur über den Rand des Blocks hinaus, unter das [-] von Claude Code
-// (das sitzt nur auf der Linien-Zeile, die Zeile mit der Signatur ist frei). 5 = Breite des [-],
-// minus RAND bleibt 1 Zeichen Luft zum Fensterrand.
-const SIGNATUR_UEBERHANG = 4
-const SIGNATUR_LINK ='https://forestercraft.com' // nur der Name ist der Link
 const TRENNER = ' • '
-const RAND = 1 // Zeichen Rand zur Fensterbreite (rechts sitzt ohnehin das [-] von Claude Code)
+const RAND = 4 // Schutzraum: Mindestabstand (Zeichen) der Zeile zum Rand der Blase, links und rechts
 
 // Zahnrad: U+2699 mit U+FE0E (flache Textdarstellung). Das Terminal zeichnet es zwei Zellen breit,
 // darum steht im Knopf ein Leerzeichen dahinter: so deckt die Hover-Markierung das ganze Zeichen.
 const ZAHNRAD = '⚙︎'
-const ICONS_LAENGE = 5 // " ⚙ " und 2 Luft vor der Signatur
+const ICONS_LAENGE = 5 // " ⚙ " mit Knopfrändern
 const PRAEFIX_LAENGE = 3 // "▸" und 2 Abstand ganz vorn
 
 // Modelle im Menü. alias: was an /model geht. Versionen bei neuen Modellen hier anpassen.
@@ -117,7 +105,6 @@ const TEXTE = {
     aus: 'aus',
     labels: {
       sprache: 'Sprache:',
-      signatur: 'Signatur:',
       kontext: 'Kontext:',
       reset: 'Reset:',
       warnung: 'Warnung:',
@@ -158,7 +145,6 @@ const TEXTE = {
     aus: 'off',
     labels: {
       sprache: 'Language:',
-      signatur: 'Signature:',
       kontext: 'Context:',
       reset: 'Reset:',
       warnung: 'Warning:',
@@ -173,7 +159,6 @@ type Texte = (typeof TEXTE)[Sprache]
 // Zustand der Sitzung; gemerkt wird er zusätzlich im Store (siehe session.start)
 const isMinimized = atom({ plugin: 'usage-bar', key: 'isMinimized' } as const, false)
 const lang = atom({ plugin: 'usage-bar', key: 'lang' } as const, 'auto')
-const showSignature = atom({ plugin: 'usage-bar', key: 'showSignature' } as const, true)
 const showContext = atom({ plugin: 'usage-bar', key: 'showContext' } as const, true)
 const resetMode = atom({ plugin: 'usage-bar', key: 'resetMode' } as const, 'time')
 const warnAt = atom({ plugin: 'usage-bar', key: 'warnAt' } as const, 80)
@@ -184,7 +169,7 @@ const isSessionOpen = atom({ plugin: 'usage-bar', key: 'isSessionOpen' } as cons
 const isSettingsOpen = atom({ plugin: 'usage-bar', key: 'isSettingsOpen' } as const, false)
 
 const ampel = (prozent: number) =>
-  prozent >= 90 ? FARBE_KRITISCH : prozent >= 70 ? FARBE_WARN : FARBE_OK
+  prozent >= 80 ? FARBE_KRITISCH : prozent >= 50 ? FARBE_WARN : FARBE_OK
 
 const zwei = (n: number) => String(n).padStart(2, '0')
 
@@ -221,17 +206,16 @@ const restzeit = (iso: string | undefined) => {
 }
 
 type Stueck = { text: string; color?: string; modell?: true; session?: true; limit?: true; kontext?: true; aktion?: 'save' | 'clear' | 'desktop' }
-type Stufe = { lang: boolean; reset: boolean; uhr: boolean; signatur: boolean; kontext: boolean }
+type Stufe = { lang: boolean; reset: boolean; uhr: boolean; kontext: boolean }
 
 // Von ausführlich bis knapp; die erste Stufe, die in die Breite passt, gewinnt.
 const STUFEN: Stufe[] = [
-  { lang: true, reset: true, uhr: true, signatur: true, kontext: true },
-  { lang: true, reset: true, uhr: true, signatur: false, kontext: true },
-  { lang: false, reset: true, uhr: false, signatur: false, kontext: true },
-  { lang: false, reset: false, uhr: false, signatur: false, kontext: true },
+  { lang: true, reset: true, uhr: true, kontext: true },
+  { lang: false, reset: true, uhr: false, kontext: true },
+  { lang: false, reset: false, uhr: false, kontext: true },
 ]
 // Minimiert: Modell, 5h und Woche, ohne Kontext und ohne Reset-Zeiten
-const MINI_STUFE: Stufe = { lang: false, reset: false, uhr: false, signatur: false, kontext: false }
+const MINI_STUFE: Stufe = { lang: false, reset: false, uhr: false, kontext: false }
 
 // Desktop-App: Knöpfe (Button) belegen links und rechts je eine Zelle mehr als ihr Text. Damit der
 // Punkt überall gleich weit von beiden Nachbarn sitzt, wird dort ein Leerzeichen weniger gesetzt.
@@ -291,7 +275,6 @@ type Ansicht = {
   wahl: SpracheWahl
   breite: number
   istMini: boolean
-  zeigeSignatur: boolean
   zeigeKontext: boolean
   resetArt: ResetArt
   farbenAn: boolean
@@ -302,7 +285,6 @@ type Zeile = {
   t: Texte
   modellId: string
   stuecke: Stueck[]
-  mitSignatur: boolean
   luecke: number
 }
 
@@ -390,32 +372,22 @@ async function zeileBauen($: EngineInterface, a: Ansicht): Promise<Zeile> {
   }
 
   if (a.istMini) {
-    return { t, modellId, stuecke: bauen(MINI_STUFE), mitSignatur: false, luecke: 0 }
+    return { t, modellId, stuecke: bauen(MINI_STUFE), luecke: 0 }
   }
 
-  const platz = Math.max(20, a.breite - RAND - ICONS_LAENGE - PRAEFIX_LAENGE)
+  const platz = Math.max(20, a.breite - 2 * RAND - ICONS_LAENGE - PRAEFIX_LAENGE)
   let stuecke: Stueck[] = []
-  let mitSignatur = false
   for (const stufe of STUFEN) {
-    if (stufe.signatur && (!a.zeigeSignatur || a.imDesktop)) continue
     // Desktop: Reset-Zeiten immer zeigen, bei Platzmangel nur mit Kurznamen
     if (a.imDesktop && !stufe.reset) continue
     stuecke = bauen(stufe)
-    mitSignatur = stufe.signatur
-    const bedarf = laenge(stuecke, a.imDesktop) + (stufe.signatur ? 2 + SIGNATUR_LAENGE - SIGNATUR_UEBERHANG : 0)
-    if (bedarf <= platz) break
+    if (laenge(stuecke, a.imDesktop) <= platz) break
   }
 
-  // Lücke aus Leerzeichen bis zum rechten Rand: mit Signatur steht sie ganz rechts,
-  // ohne Signatur rückt das Zahnrad an ihre Stelle (die 2 Zeichen Luft davor entfallen dann)
-  // Desktop: Zahnrad direkt hinter der Zeile (kein [-] am Rand, die Breite ist dort unzuverlässig)
-  const luecke = a.imDesktop
-    ? 1
-    : mitSignatur
-      ? Math.max(2, platz - laenge(stuecke) - (SIGNATUR_LAENGE - SIGNATUR_UEBERHANG))
-      : Math.max(1, a.breite - PRAEFIX_LAENGE - laenge(stuecke))
+  // Zahnrad direkt hinter der Zeile (Terminal und Desktop-App); die ganze Zeile steht mittig
+  const luecke = 1
 
-  return { t, modellId, stuecke, mitSignatur, luecke }
+  return { t, modellId, stuecke, luecke }
 }
 
 // Einmalige Warnung je Limit-Fenster: gemerkt wird der Reset-Zeitpunkt des Fensters.
@@ -453,9 +425,6 @@ export const register: Register = on => {
 
     const wahl = await $.store.get('sprache')
     if (wahl === 'auto' || wahl === 'de' || wahl === 'en') await update($, lang, () => wahl)
-
-    const signatur = await $.store.get('signatur')
-    if (typeof signatur === 'boolean') await update($, showSignature, () => signatur)
 
     const kontext = await $.store.get('kontext')
     if (typeof kontext === 'boolean') await update($, showContext, () => kontext)
@@ -504,7 +473,6 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const istMini = await read($, isMinimized)
     const wahl = await read($, lang)
-    const zeigeSignatur = await read($, showSignature)
     const zeigeKontext = await read($, showContext)
     const resetArt = await read($, resetMode)
     const schwelle = await read($, warnAt)
@@ -514,11 +482,10 @@ export const register: Register = on => {
     const istSessionOffen = await read($, isSessionOpen)
     const breite = e.props.bodyColumns
 
-    const { t, modellId, stuecke, mitSignatur, luecke } = await zeileBauen($, {
+    const { t, modellId, stuecke, luecke } = await zeileBauen($, {
       wahl,
       breite,
       istMini,
-      zeigeSignatur,
       zeigeKontext,
       resetArt,
       farbenAn,
@@ -613,7 +580,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           {trennlinie}
-          <Box flexWrap="nowrap" marginTop={imDesktop ? 0 : 1} {...(imDesktop ? { justifyContent: 'center' as const } : {})}>
+          <Box flexWrap="nowrap" marginTop={imDesktop ? 0 : 1} justifyContent="center">
             {pfeil}
             {stuecke.map((s, i) => stueckAnzeigen(s, `m${i}`))}
           </Box>
@@ -634,19 +601,6 @@ export const register: Register = on => {
           setzen: async () => {
             await update($, lang, () => w)
             await $.store.set('sprache', w)
-          },
-        })),
-      },
-      {
-        id: 'signatur',
-        label: t.labels.signatur,
-        werte: ([true, false] as const).map(w => ({
-          schluessel: w ? 'an' : 'aus',
-          text: w ? t.an : t.aus,
-          istAktiv: zeigeSignatur === w,
-          setzen: async () => {
-            await update($, showSignature, () => w)
-            await $.store.set('signatur', w)
           },
         })),
       },
@@ -728,35 +682,14 @@ export const register: Register = on => {
       </Box>
     )
 
-    // Spalte, in der das ⚙ beginnt; die Einstellungen klappen bündig darüber auf
-    // Desktop: ganze Zeile mittig im Fenster; die Menüs rücken um denselben Einzug nach rechts
-    const zeilenBreite = PRAEFIX_LAENGE + laenge(stuecke, imDesktop) + luecke + ICONS_LAENGE
-    const zentrierEinzug = imDesktop ? Math.max(0, Math.floor((breite - zeilenBreite) / 2)) : 0
-
-    // Session-Menü bündig über dem Session-Knopf: Pfeil, Modellname, Trenner davor
-    const sessionEinzug = imDesktop
-      ? zentrierEinzug +
-        PRAEFIX_LAENGE +
-        t.modellLabel.length +
-        modellName(modellId).length +
-        KNOPF_RAND +
-        DESKTOP_TRENNER_LAENGE +
-        KNOPF_RAND
-      : PRAEFIX_LAENGE + t.modellLabel.length + modellName(modellId).length + TRENNER.length
-    const iconSpalte = zentrierEinzug + PRAEFIX_LAENGE + laenge(stuecke, imDesktop) + luecke
-    const einstellungenEinzug = Math.max(0, Math.min(iconSpalte, breite - listenBreite - RAND))
-
-    return (
-      <Box flexDirection="column">
-        {trennlinie}
-        {!imDesktop && <Text key="schutzraum">{' '}</Text>}
-        {istModellOffen &&
-          MODELLE.map(m => {
+    // Menüs bündig über ihrem Knopf: das Menü hängt am Knopf selbst (absolut positioniert, also ohne
+    // Einfluss auf die Breite der Zeile). Darüber wird Platz reserviert: Menüzeilen plus eine Leerzeile.
+    const modellListe = MODELLE.map(m => {
             const istAktiv = m.muster.test(modellId)
             const text = `${m.name} ${m.version}${m.teuer ? ` (${t.teuer})` : ''}`
 
             return (
-              <Box key={m.name} marginLeft={zentrierEinzug + PRAEFIX_LAENGE + t.modellLabel.length}>
+              <Box key={m.name}>
                 {/* plain: ohne Klammern; das gewählte Modell im Grün der Zeile, die anderen grau */}
                 <Button
                   key={`modell-${m.name}`}
@@ -807,10 +740,8 @@ export const register: Register = on => {
                 )}
               </Box>
             )
-          })}
-        {istSessionOffen && (
-          <Box key="session-aktionen" flexDirection="column" marginLeft={sessionEinzug}>
-            {(
+          })
+    const sessionListe = (
               [
                 ['save', t.speichern],
                 ['clear', t.leeren],
@@ -822,12 +753,23 @@ export const register: Register = on => {
                   <Text color={FARBE_TEXT}>{text}</Text>
                 </Button>
               </Box>
-            ))}
-          </Box>
-        )}
-        {istEinstellungenOffen && (
-          <Box key="einstellungen" flexDirection="column" marginLeft={einstellungenEinzug}>
-            {einstellungen.map(zeile => (
+            ))
+    const modellMenue =
+      istModellOffen && [
+        <Box key="modell-platz" height={MODELLE.length + 1} />,
+        <Box key="modell-menue" position="absolute" flexDirection="column" width={90}>
+          {modellListe}
+        </Box>,
+      ]
+    const sessionMenue =
+      istSessionOffen && [
+        <Box key="session-platz" height={4} />,
+        <Box key="session-menue" position="absolute" flexDirection="column" width={40}>
+          {sessionListe}
+        </Box>,
+      ]
+
+    const einstellungenListe = einstellungen.map(zeile => (
               <Box key={zeile.id} flexShrink={0}>
                 <Text color={FARBE_TEXT}>{zeile.label.padEnd(labelBreite)}</Text>
                 {zeile.werte.map(w => (
@@ -841,17 +783,31 @@ export const register: Register = on => {
                   </Box>
                 ))}
               </Box>
-            ))}
+            ))
+    // Einstellungen: eigene Zeilen über der Zeile, linksbündig mit festem Schutzraum zum Rand der Blase
+    // (feste Zahl, keine Schätzung der Zeilenbreite, damit es überall gleich aussieht)
+    const einstellungenEinzug = RAND
+
+    return (
+      <Box flexDirection="column">
+        {trennlinie}
+        <Box flexDirection="column">
+        {!imDesktop && <Text key="schutzraum">{' '}</Text>}
+        {istEinstellungenOffen && (
+          <Box key="einstellungen" flexDirection="column" marginLeft={einstellungenEinzug}>
+            {einstellungenListe}
           </Box>
         )}
-        {/* Leerzeile zwischen offenem Dropdown und der Zeile */}
-        {(istModellOffen || istSessionOffen || istEinstellungenOffen) && <Text key="dropdown-abstand">{' '}</Text>}
-        <Box flexWrap="nowrap" {...(imDesktop ? { justifyContent: 'center' as const } : {})}>
+        {/* Leerzeile zwischen offenen Einstellungen und der Zeile */}
+        {istEinstellungenOffen && <Text key="dropdown-abstand">{' '}</Text>}
+        <Box flexWrap="nowrap" alignItems="flex-end" justifyContent="center">
           {pfeil}
           {stuecke.map((s, i) => {
             if (s.modell) {
               return (
-                <Box key={`s${i}`} flexShrink={0}>
+                <Box key={`s${i}`} flexShrink={0} flexDirection="column">
+                  {modellMenue}
+                  <Box flexShrink={0}>
                   <Button
                     key="modell"
                     label={s.text}
@@ -864,13 +820,16 @@ export const register: Register = on => {
                   >
                     <Text color={s.color}>{s.text}</Text>
                   </Button>
+                  </Box>
                 </Box>
               )
             }
 
             if (s.session) {
               return (
-                <Box key={`s${i}`} flexShrink={0}>
+                <Box key={`s${i}`} flexShrink={0} flexDirection="column">
+                  {sessionMenue}
+                  <Box flexShrink={0}>
                   <Button
                     key="session"
                     label={s.text}
@@ -883,6 +842,7 @@ export const register: Register = on => {
                   >
                     <Text color={s.color}>{s.text}</Text>
                   </Button>
+                  </Box>
                 </Box>
               )
             }
@@ -904,40 +864,11 @@ export const register: Register = on => {
 
             return stueckAnzeigen(s, `s${i}`)
           })}
-          {luecke > 0 && (
-            <Box key="luecke" flexShrink={0}>
-              <Text>{' '.repeat(luecke)}</Text>
-            </Box>
-          )}
-          {/* Ohne Signatur: Platzhalter ohne Breite am Rand, das Zahnrad ragt wie die Signatur
-              unter das [-] und endet bündig mit ihm */}
-          {imDesktop && zahnrad}
-          {!imDesktop && (
-          <Box key="icons" flexShrink={0} {...(mitSignatur ? {} : { width: 0 })}>
-            {mitSignatur ? (
-              zahnrad
-            ) : (
-              <Box key="zahnrad-rand" position="absolute" right={-SIGNATUR_UEBERHANG}>
-                {zahnrad}
-              </Box>
-            )}
-            {mitSignatur && <Text>{'  '}</Text>}
+          <Box key="luecke" flexShrink={0}>
+            <Text>{' '.repeat(luecke)}</Text>
           </Box>
-          )}
-          {mitSignatur && (
-            <Box key="signatur" flexShrink={0} width={SIGNATUR_LAENGE - SIGNATUR_UEBERHANG}>
-              <Box position="absolute" right={-SIGNATUR_UEBERHANG}>
-                {/* Knopf statt Link: manche Terminals (z. B. das Terminal-Fenster der Desktop-App) zeigen
-                    bei einem Link die Adresse daneben an und schieben damit das Zahnrad aus dem Bild */}
-                <Text color={FARBE_SIGNATUR}>{SIGNATUR_VOR}</Text>
-                <Button key="signatur-link" label={SIGNATUR_NAME} plain onPress={() => urlOeffnen($, SIGNATUR_LINK)}>
-                  <Text color={FARBE_SIGNATUR} underline>
-                    {SIGNATUR_NAME}
-                  </Text>
-                </Button>
-              </Box>
-            </Box>
-          )}
+          {zahnrad}
+        </Box>
         </Box>
       </Box>
     )

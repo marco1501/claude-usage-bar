@@ -1,11 +1,11 @@
 {
   "name": "forestercraft",
   "owner": { "name": "Marco Förster" },
-  "description": "User limits: 5 hours & week · made by forester.craft",
+  "description": "Usage bar for Claude Code: model, context, 5-hour and weekly limits · by forester.craft",
   "plugins": [
     {
       "name": "usage-bar",
-      "description": "User limits: 5 hours & week · made by forester.craft",
+      "description": "Usage bar for Claude Code: model, context, 5-hour and weekly limits · by forester.craft",
       "source": "./"
     }
   ]
